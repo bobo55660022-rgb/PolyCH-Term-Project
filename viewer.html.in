@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PolyCH · 聚合物相分離實驗室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#152f40;background:#f2f5f6;font:16px/1.6 system-ui,"Microsoft JhengHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1080px;margin:auto;padding:24px}header{background:#102e40;color:#f8fbff}
+header main{padding-block:28px}small,.sub{color:#4d6570;font-size:14px}header small{color:#8ce5ce;letter-spacing:2px}
+h1,h2,p{margin:0}h1{font-size:clamp(22px,4vw,34px);font-weight:650;letter-spacing:1px}h2{font-size:20px;margin-bottom:12px}
+section{background:white;border-radius:14px;padding:22px;margin-bottom:20px;box-shadow:0 3px 18px #123a4810}
+.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.spread{justify-content:space-between}.grid{display:grid;gap:24px;grid-template-columns:minmax(225px,36%) minmax(0,1fr)}
+button,select{border-radius:8px;font:inherit;padding:7px 13px;border:1px solid #c2d3d9;background:white;color:inherit;max-width:100%}button{background:#0e645c;color:white;cursor:pointer}input{accent-color:#087467;flex:1;min-width:80px}
+canvas{display:block;width:100%;max-width:360px;aspect-ratio:1;image-rendering:pixelated;margin:auto;background:#e1eef2;border-radius:4px}
+#scale{height:10px;background:linear-gradient(90deg,#152e4b,#188987,#f7de92);border-radius:5px;margin:10px 0 2px}
+b{font-weight:650}#chart{width:100%;height:220px;display:block}table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:8px;text-align:right;border-bottom:1px solid #e0e8ec}th{background:#f1f6f7}td:first-child,th:first-child{text-align:left}
+.scroll{overflow-x:auto}.numbers{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:10px 0}.numbers b{display:block;font-size:20px}.numbers div{padding:8px 0}.tag{color:#00685e;background:#dbf5ee;font-size:14px;border-radius:6px;padding:4px 10px}
+.track{width:35%}.bg{height:8px;background:#e9eef1;position:relative}.fill{height:100%;background:#158578}.ref{position:absolute;top:-4px;width:2px;height:16px;background:#162d44}
+@media(max-width:750px){main{padding:12px}.grid{grid-template-columns:1fr}section{padding:15px}.numbers b{font-size:16px}td,th{padding:6px;font-size:14px}.track{display:none}}
+</style></head><body><header><main><small>POLYCH　/　14　　CHEMICAL ENGINEERING</small><h1>高分子溶液何時開始分相？</h1><div id="param"></div></main></header>
+<main><section><div class="row spread"><h2>01　濃度場與形貌變化</h2><span class="tag" id="status"></span></div>
+<div class="grid"><div><canvas id="field" aria-label="聚合物體積分率分布"></canvas><div id="scale"></div><div class="row spread sub"><span>0　貧相</span><span>φ</span><span>富相　1</span></div></div>
+<div><div class="row spread"><label for="metric">時間曲線</label><select id="metric"><option value="sigma">濃度標準差 σ</option><option value="F">總自由能 F</option><option value="edges">界面邊數 P</option><option value="euler">Euler 示性數</option><option value="length">自相關長度 L</option></select></div>
+<canvas id="chart" aria-label="橫軸為時間，縱軸為所選形貌量" style="max-width:none;background:white;image-rendering:auto"></canvas>
+<div class="numbers" aria-live="polite"><div><small>10⁶ t</small><b id="now"></b></div><div><small>當前數值</small><b id="reading"></b></div><div><small>平均濃度</small><b id="avg"></b></div></div>
+<div class="row"><button id="play">播放</button><input type="range" id="time" min="0" step="1" aria-label="時間影格"><output id="position"></output></div></div></div>
+<p class="sub" id="qc" style="margin-top:16px"></p></section>
+<section><h2>02　從兩張快照反推 χFH</h2><p class="sub">使用當前幀與前一幀。估計器只讀兩個濃度場和時間差，固定 M、κ 與聚合度。間隔越長，單步近似越需要檢查。</p>
+<div class="numbers"><div><small>輸入 χFH</small><b id="true"></b></div><div><small>物理估計</small><b id="est"></b></div><div><small>絕對誤差</small><b id="error"></b></div></div>
+<p>獨立的 32 × 32 合成資料比較　<small>每列 16 例，表中為 MAE，越小越好</small></p><div class="scroll"><table><thead><tr><th>間隔步數</th><th>雜訊 σ</th><th>物理雙張</th><th>迴歸單張</th><th>迴歸雙張</th><th>CNN 單張</th><th>CNN 雙張</th></tr></thead><tbody id="mae"></tbody></table></div></section>
+<section><div class="row spread"><h2>03　26 組論文條件對照</h2><select id="case" aria-label="論文條件"></select></div>
+<p class="sub">另批 256 × 256 資料，種子 181、182。四組 M 由時間縮放取得。直線標出論文 Fig. 5a 讀圖值。</p>
+<p id="target" style="margin:12px 0"></p><table><thead><tr><th>時間判準</th><th class="track">相對位置</th><th>10⁶ t</th><th>偏差</th></tr></thead><tbody id="methods"></tbody></table>
+<p class="sub" style="margin-top:12px">ρ 是能量加權的界面量與超額自由能的比值。正偏差代表預測較晚。兩批實驗的網格與初始擾動不同。</p></section>
+<small>PolyCH V14　·　Lin, Chen & Yu (2023)　·　DOI 10.3390/polym15244711　·　資料與方法見 README.md</small>
+</main><script>
+const D=/*PAYLOAD*/;
+const $=id=>document.getElementById(id), m=D.meta, rows=D.curve, n=m.n, slider=$('time'), field=$('field'), ctx=field.getContext('2d');
+const num=(v,k=4)=>v==null?'—':Number(v).toFixed(k), tm=v=>v==null?'觀測窗內未確認':num(v*1e6,2);
+field.width=field.height=n; slider.max=rows.length-1;slider.value=Math.max(1,Math.round((rows.length-1)*.62));
+$('param').textContent='φ₀ = '+m.phi+'　 χFH = '+m.chi+'　 '+n+' × '+n+'　 seed '+m.seed;
+$('status').textContent='χspin = '+num(m.spin,3)+(m.chi>m.spin?'　線性失穩區':'　線性穩定或臨界');
+$('qc').textContent='最大平均濃度漂移 '+m.drift.toExponential(2)+'　最大 ΔF '+m.rise.toExponential(2)+'　σ ≥ 0.02 首次取樣時間 '+tm(m.onset)+'　P 峰 '+tm(m.peak)+'　（10⁶ t）';
+function chart(i){
+ let c=$('chart'), w=c.clientWidth,h=220;c.width=w*2;c.height=h*2;let g=c.getContext('2d');g.scale(2,2);g.font='12px sans-serif';
+ let vals=rows.map(r=>r[$('metric').value]), valid=vals.filter(v=>v!=null);
+ if(!valid.length){g.fillText('沒有可辨識的自相關極小值',10,90);return}
+ let lo=Math.min(...valid),hi=Math.max(...valid),x=j=>67+(w-90)*rows[j].time/rows[rows.length-1].time,y=v=>180-155*(v-lo)/(hi-lo||1);
+ g.strokeStyle='#dce6ec';g.fillStyle='#49636e';g.textAlign='right';
+ for(let j=0;j<=3;j++){let z=lo+(hi-lo)*j/3;g.beginPath();g.moveTo(67,y(z));g.lineTo(w-23,y(z));g.stroke();g.fillText(z.toPrecision(3),62,y(z)+4);if(lo===hi)break}
+ g.textAlign='left';g.fillText('0',67,202);g.textAlign='right';g.fillText(tm(rows[rows.length-1].time)+'   (10⁶ t)',w-20,202);
+ g.strokeStyle='#0c766f';g.lineWidth=2.4;g.beginPath();let start=true;
+ vals.forEach((v,j)=>{if(v==null){start=true;return}if(start)g.moveTo(x(j),y(v));else g.lineTo(x(j),y(v));start=false});g.stroke();
+ g.strokeStyle='#ae591c';g.lineWidth=1.4;g.beginPath();g.moveTo(x(i),14);g.lineTo(x(i),180);g.stroke();
+ if(vals[i]!=null){g.beginPath();g.arc(x(i),y(vals[i]),4.5,0,Math.PI*2);g.fillStyle='#ae591c';g.fill()}
+}
+function paint(){
+ let i=+slider.value,r=rows[i], bytes=atob(D.pixel[i]),im=ctx.createImageData(n,n),a=[21,46,75],b=[24,137,135],c=[247,222,146];
+ for(let j=0;j<bytes.length;j++){let u=2*bytes.charCodeAt(j)/255;for(let k=0;k<3;k++)im.data[j*4+k]=u<1?a[k]*(1-u)+b[k]*u:b[k]*(2-u)+c[k]*(u-1);im.data[j*4+3]=255}
+ ctx.putImageData(im,0,0);chart(i);$('now').textContent=tm(r.time);$('reading').textContent=num(r[$('metric').value],['edges','euler'].includes($('metric').value)?0:5);
+ $('avg').textContent=num(r.mean,6);$('position').textContent=(i+1)+' / '+rows.length;
+ $('true').textContent=m.chi;$('est').textContent=num(D.pairs[i]);$('error').textContent=D.pairs[i]==null?'—':num(Math.abs(D.pairs[i]-m.chi))
+}
+let timer=null;function stop(){clearInterval(timer);timer=null;$('play').textContent='播放'}
+$('play').onclick=()=>{if(timer){stop();return}if(+slider.value===rows.length-1)slider.value=0;$('play').textContent='暫停';timer=setInterval(()=>{slider.value=+slider.value+1;paint();if(+slider.value===rows.length-1)stop()},140)};
+slider.oninput=()=>{stop();paint()};$('metric').onchange=paint;window.addEventListener('resize',paint);
+$('mae').innerHTML=D.mae.map(r=>'<tr><td>'+r.lag+'</td><td>'+r.noise+'</td>'+['physics2','ridge1','ridge2','cnn1','cnn2'].map(k=>'<td>'+(+r[k]<.00001?Number(r[k]).toExponential(2):num(r[k]))+'</td>').join('')+'</tr>').join('');
+let menu=$('case');for(let key of Object.keys(D.refs)){menu.add(new Option(key.replace(/^phi0/,'φ₀ = ').replace(/^chi/,'χFH = ').replace(/^kappa/,'κ = ').replace(/^mp/,'mₚ = ').replace(/^M/,'M = '),key))}
+function update(){
+ let r=D.refs[menu.value], names={chi:'Euler 峰',P:'邊數峰 P',H:'拓樸增長峰',Q:'耗散峰 Q',edgeRate:'界面增長峰 tγ',voteEdge:'三者中位數',peak:'界面量 Γ 最大'},mx=Math.max(r.ref,...Object.keys(names).map(k=>r[k]))*1.05;
+ $('target').textContent='論文 10⁶ t = '+num(r.ref,2)+'　該時刻模擬的 ρ = '+num(100*r.rho,1)+'%';
+ $('methods').innerHTML=Object.entries(names).map(([k,name])=>'<tr><td>'+name+'</td><td class="track"><div class="bg"><div class="ref" style="left:'+100*r.ref/mx+'%"></div><div class="fill" style="width:'+100*r[k]/mx+'%"></div></div></td><td>'+num(r[k],2)+'</td><td>'+num(100*(r[k]/r.ref-1),1)+'%</td></tr>').join('')
+}
+menu.value='phi00.5';menu.onchange=update;paint();update();
+</script></body></html>
