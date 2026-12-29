@@ -155,7 +155,7 @@ def fields(d, dest, number, test=False):
     save(fig,dest,f'Fig{number:02}'+('_test' if test else ''))
 
 
-def fig3(d,dest,mode='E'):
+def fig3(d,dest,mode='E',overlay=False):
     """Keep the three panels in article order, including the log-log inset."""
     alt = mode=='P'
     key = sample_key('base',42)
@@ -163,7 +163,8 @@ def fig3(d,dest,mode='E'):
     count = a[:,3]/(4*np.pi) if alt else a[:,1]
     info,t,y = trajectory(d,key,mode)
     tr = info['t_tr']
-    print('Fig3',mode,'peak',count[a[:,0]==tr],info)
+    if not overlay:
+        print('Fig3',mode,'peak',count[a[:,0]==tr],info)
     fig,axes = plt.subplots(3,1,figsize=(7.4,10.9),layout='constrained')
     fig.suptitle('Fig. 3    /    '+('Interface proxy test' if alt else 'Euler reconstruction'))
     ax = axes[0]
@@ -172,7 +173,8 @@ def fig3(d,dest,mode='E'):
         w = sel & ((a[:,0]<=tr) if early else (a[:,0]>=tr))
         ax.semilogx(a[w,0],count[w],'--' if early else '-',lw=1.7,color=RED if early else BLACK,
                     label='Before peak' if early else 'After peak')
-    ax.plot(*d['ref3a'].T,'o',mfc='none',mec=BLUE,ms=4,label='Paper readings')
+    if overlay:
+        ax.plot(*d['ref3a'].T,'o',mfc='none',mec=BLUE,ms=4,label='Paper readings')
     ax.set(xlim=(3e-5,.023),ylim=(-20,1550),xlabel='t',
            ylabel=r'$P/(4\pi)$' if alt else r'$\chi_E$')
     ax.set_title('(a)    '+('Crossing count, rescaled' if alt else 'Euler characteristic'),loc='left')
@@ -183,20 +185,24 @@ def fig3(d,dest,mode='E'):
         r,_,z = s2(d[key+'_u'+str(stamp)]>=threshold)
         ax.plot(r,z,color=[BLUE,RED,BLACK,BLACK][i],ls=[':','-.','-','--'][i],
                 label=f't = {stamp/1e6:g}',lw=1.5)
-    for _,rmin,minimum,_ in d['ref3b'][1:]:
-        ax.plot(rmin,minimum,'o',ms=5,mec=BLUE,mfc='none')
+    if overlay:
+        # These are digitized coordinates, not extrema estimated from the simulated curves.
+        points = d['ref3b'][1:,1:3]
+        ax.plot(*points.T,ls='none',marker='o',ms=6,mec=BLUE,mew=1.3,mfc='white',
+                label='First minima in paper',zorder=5)
     ax.set(xlim=(0,.25),ylim=(-.02,1.04),xlabel='r',ylabel=r'$S_2(r)/S_2(0)$')
     ax.set_title(r'(b)    Normalized correlation    /    initial cutoff '+('0.40' if alt else '0.41'),loc='left')
     ax.legend(loc='upper right',ncol=2)
     ax = axes[2]
     valid = t<=END+1e-12
     ax.plot(t[valid],y[valid],color=BLACK,lw=1.7,label='Simulation')
-    ax.plot(*d['ref3c'].T,'o',mec=BLUE,mfc='none',ms=4,label='Paper readings')
+    if overlay:
+        ax.plot(*d['ref3c'].T,'o',mec=BLUE,mfc='none',ms=4,label='Paper readings')
     ax.set(xlim=(0,.02025),ylim=(0,max(.065,1.10*np.nanmax(y[valid]))),xlabel='t',ylabel=r'$\lambda$')
     ax.set_title('(c)    Domain length after the peak',loc='left')
     ax.set_xticks(np.arange(0,.0201,.004))
     ax.legend(loc='upper left',ncol=2)
-    ins = ax.inset_axes([.56,.18,.4,.39])
+    ins = ax.inset_axes([.56,.155,.4,.30] if not alt else [.56,.18,.4,.39])
     ft = np.geomspace(tr,END,201)
     fy = np.interp(ft,t,y)
     fit = np.polyfit(np.log(ft),np.log(fy),1)
@@ -207,38 +213,107 @@ def fig3(d,dest,mode='E'):
     ins.set_yticks([.03,.05] if alt else [.03,.06,.09])
     ins.yaxis.set_major_formatter(FormatStrFormatter('%.2f'))
     ins.tick_params(which='minor',labelleft=False)
-    save(fig,dest,'Fig03'+('_test' if alt else ''))
+    save(fig,dest,'Fig03'+('_test' if alt else '')+('_overlay' if overlay else ''))
 
 
-def sensitivity(results, targets, dest, number, mode):
-    """Each paired panel uses open reference marks and filled simulation marks."""
-    fig,axes = plt.subplots(2,1,figsize=(9,8.5),layout='constrained')
-    params = [('t_tr',r'$t_{\rm tr}$'),('lambda_D',r'$\lambda_D$')] if number==5 else [
+def sensitivity(results, targets, dest, number, mode, view='overlay'):
+    """Fig. 5 can be read one source at a time, on identical axes."""
+    if view not in ('paper','simulation','overlay'):
+        raise ValueError(view)
+    split = number == 5
+    params = [('t_tr',r'$t_{\rm tr}$'),('lambda_D',r'$\lambda_D$')] if split else [
               ('alpha',r'$\alpha$  /  '+('Euler' if mode=='E' else 'crossings')),
               ('alpha_F',r'$\alpha$  /  Fourier')]
-    title = 'Transition time and length' if number==5 else 'Coarsening exponents'
-    fig.suptitle(f'Fig. {number}    /    {title}    ·    '+('Euler peak' if mode=='E' else 'P peak test'))
+    title = 'Transition time and length' if split else 'Coarsening exponents'
+    peak = 'Euler peak' if mode=='E' else 'P peak test'
+    subtitle = {'paper':'Digitized paper values','simulation':'Simulation  ·  '+peak,
+                'overlay':'Paper and simulation  ·  '+peak}[view] if split else peak
+    fig,axes = plt.subplots(2,1,figsize=(9,8.5),layout='constrained')
+    fig.suptitle(f'Fig. {number}    /    '+title+'    ·    '+subtitle)
     for j,(k,label) in enumerate(params):
         ax = axes[j]
         for i,(axis,values) in enumerate(GRID.items()):
             x = np.array(values)/getattr(BASE,axis)
-            circles = [targets[axis,v][k] for v in values]
-            y,sd,n = np.array([results[axis,v,mode][k] for v in values]).T
+            paper = [targets[axis,v][k] for v in values]
+            y,sd,_ = np.array([results[axis,v,mode][k] for v in values]).T
             color,mark = COLORS[i],'os^Dv'[i]
-            ax.plot(x,circles,ls=':',color=color,marker=mark,mfc='white',alpha=.86,ms=6,lw=1)
-            ax.errorbar(x,y,yerr=sd,color=color,marker=mark,ms=4,capsize=2,lw=1.35,label=SYMBOL[i])
+            if view=='paper':
+                ax.plot(x,paper,ls='-',color=color,marker=mark,mfc='white',
+                        ms=6,lw=1.45,label=SYMBOL[i])
+            else:
+                if view=='overlay':
+                    ax.plot(x,paper,ls=':',color=color,marker=mark,mfc='white',alpha=.86,ms=6,lw=1)
+                ax.errorbar(x,y,yerr=sd,color=color,marker=mark,ms=4,capsize=2,lw=1.35,label=SYMBOL[i])
         ax.set(xlabel='Parameter / reference value',ylabel=label)
         ax.set_title('('+('ab'[j])+')    '+label,loc='left')
         ax.grid(alpha=.13)
         if k=='t_tr':
             ax.set_yscale('log')
+        if split:
+            # Identical limits for the paper, Euler and P views allow direct comparisons.
+            ax.set_ylim((6e-6,4e-3) if k=='t_tr' else (.014,.052))
         if not j:
             ax.legend(ncol=5,loc='upper right',columnspacing=1)
-    fig.supxlabel('Open markers: article readings     /     Filled markers: mean ± one sample SD (5 seeds)',fontsize=10)
-    save(fig,dest,f'Fig{number:02}'+('_test' if mode=='P' else ''))
+    foot = {'paper':'Open markers: values read from Fig. 5 of the paper',
+            'simulation':'Filled markers: mean over 5 seeds     /     Error bars: ± one sample SD',
+            'overlay':'Open markers: article readings     /     Filled markers: mean ± one sample SD (5 seeds)'}
+    fig.supxlabel(foot[view],fontsize=10)
+    suffix = '_test' if mode=='P' else ''
+    if split:
+        suffix += {'paper':'_paper','simulation':'','overlay':'_overlay'}[view]
+    save(fig,dest,f'Fig{number:02}'+suffix)
 
 
-def fig6(d, curves, dest, mode):
+def fig5_by_parameter(results, targets, dest, mode):
+    """One parameter per row. Each pair shares x, with independent y scales by row."""
+    from matplotlib.lines import Line2D
+    from matplotlib.ticker import LogLocator, NullFormatter
+    fig,grid = plt.subplots(5,2,figsize=(9,13.6),sharex='row')
+    fig.subplots_adjust(left=.108,right=.978,top=.893,bottom=.06,hspace=.66,wspace=.26)
+    method = 'Euler peak' if mode=='E' else 'P peak'
+    fig.suptitle('Fig. 5    /    One parameter at a time    ·    '+method,y=.99)
+    legend = [Line2D([],[],ls='--',color=BLACK,marker='o',mfc='white',
+                     label='Paper readings',lw=1.35),
+              Line2D([],[],color=BLUE,marker='o',ms=5,
+                     label='Simulation, mean ± SD (5 seeds)',lw=1.6)]
+    fig.legend(handles=legend,loc='upper center',bbox_to_anchor=(.5,.97),ncol=2,fontsize=11)
+    names = ['Initial volume fraction','Mobility','Gradient coefficient',
+             'Polymerization degree','Interaction parameter']
+    for i,(axis,values) in enumerate(GRID.items()):
+        x = np.array(values)/getattr(BASE,axis)
+        for j,k in enumerate(['t_tr','lambda_D']):
+            ax = grid[i,j]
+            scale = 1e6 if j==0 else 1
+            paper = np.array([targets[axis,v][k] for v in values])*scale
+            y,sd,_ = np.array([results[axis,v,mode][k] for v in values]).T*scale
+            ax.plot(x,paper,'o--',color=BLACK,mfc='white',ms=6,lw=1.25)
+            ax.errorbar(x,y,yerr=sd,fmt='o-',color=BLUE,ms=4,capsize=2,lw=1.65)
+            ax.set_title(SYMBOL[i]+'    '+names[i],loc='left',fontsize=10.5)
+            if i==0:
+                ax.text(.5,1.32,'Transition time' if not j else 'Decomposition length',
+                        transform=ax.transAxes,ha='center',fontsize=12.5,weight='bold')
+            ax.set_ylabel(r'$10^6\,t_{\rm tr}$' if not j else r'$\lambda_D$')
+            if not j and axis=='chi':
+                ax.set_yscale('log')
+                ax.yaxis.set_major_locator(LogLocator(base=10))
+                ax.yaxis.set_minor_formatter(NullFormatter())
+            else:
+                ax.yaxis.set_major_locator(MaxNLocator(4))
+                ax.ticklabel_format(axis='y',useOffset=False)
+            ticks = {'chi':[0,2,4,6,7], 'phi0':[0,2,3,4,5,6]}
+            xticks = x[ticks[axis]] if axis in ticks else x
+            ax.set_xticks(xticks,labels=[f'{v:.3f}'.rstrip('0').rstrip('.') for v in xticks])
+            ax.tick_params(axis='both',labelsize=9)
+            ax.grid(axis='y',alpha=.17)
+            ax.margins(x=.075,y=.15)
+    fig.supxlabel('Parameter / reference value     ·     Each row uses its own vertical scale',
+                  fontsize=10.5,y=.012)
+    save(fig,dest,'Fig05'+('_test' if mode=='P' else '')+'_split')
+
+
+def fig6(d, curves, dest, mode, overlay=False):
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
     fig, axes = plt.subplots(3,2,figsize=(11,10.4),layout='constrained')
     fig.suptitle('Fig. 6    /    Growth after the transition    ·    '+('Euler peak' if mode=='E' else 'P peak test'))
     for i,axis in enumerate(GRID):
@@ -250,22 +325,33 @@ def fig6(d, curves, dest, mode):
             label = f'{val*1e5:g}' if axis=='kappa' else f'{val:g}'
             ax.plot(x,y,color=color,lw=1.7 if color==RED else 1.1,label=label)
             ax.fill_between(x,y-sd,y+sd,alpha=.09,color=color)
-            ax.scatter(.015,ref,marker='x',color=color,s=40,zorder=5)
-        if axis=='M':
+            if overlay:
+                ax.scatter(.015,ref,marker='x',color=color,s=40,zorder=5)
+        if overlay and axis=='M':
             ax.plot(*d['ref6b'][::2].T,'o',ms=4,mec=BLACK,mfc='none')
         ax.set_title('('+('abcde'[i])+')    '+SYMBOL[i]+(r'  $\times 10^5$' if axis=='kappa' else ''),loc='left')
         ax.set(xlim=(0,.02),xlabel=r'$t-t_{\rm tr}$',ylabel=r'$\lambda-\lambda_D$')
         ax.set_xticks(np.arange(0,.0201,.005))
         ax.legend(loc='upper left',ncol=3,columnspacing=.9,handlelength=1.25,fontsize=8)
         ax.grid(alpha=.12)
+        # Use the same range with and without the paper markers.
         lo,hi = ax.get_ylim()
-        ax.set_ylim(lo,hi*1.32)
+        ax.set_ylim(min(0.,lo),max(hi,max(d['ref6_'+axis][:,1])*1.05)*1.32)
     ax = axes.flat[5]
     ax.set_axis_off()
-    ax.text(.05,.87,'How to read these curves',transform=ax.transAxes,weight='bold',fontsize=12)
-    ax.text(.05,.73,'Red line     Reference parameters\nBands        One sample SD over 5 seeds\nCrosses     Article readings at lag 0.015\nCircles       Article curve for M = 1\n\nEach run starts at its own peak.\nCurves stop if a seed loses its valid length.',
-            transform=ax.transAxes,va='top',linespacing=1.6,fontsize=11)
-    save(fig,dest,'Fig06'+('_test' if mode=='P' else ''))
+    handles = [Line2D([],[],color=RED,lw=2,label='Reference settings, simulated'),
+               Patch(facecolor=BLUE,alpha=.17,label='± one sample SD across 5 seeds')]
+    if overlay:
+        handles.extend([Line2D([],[],color=BLACK,marker='x',ms=8,ls='none',
+                               label='Paper at elapsed time 0.015 (a–e)'),
+                        Line2D([],[],color=BLACK,marker='o',mfc='none',ms=7,ls='none',
+                               label='Paper curve for M = 1 (b only)')])
+    ax.legend(handles=handles,loc='upper left',bbox_to_anchor=(.02,.98),fontsize=11,
+              labelspacing=1.0,title='Simulation and paper' if overlay else 'Simulation',
+              title_fontsize=12,alignment='left')
+    ax.text(.05,.19,'Time starts at each run’s peak.\nA line ends when any seed loses its valid length.',
+            transform=ax.transAxes,va='top',fontsize=10,linespacing=1.45)
+    save(fig,dest,'Fig06'+('_test' if mode=='P' else '')+('_overlay' if overlay else ''))
 
 
 def ring_plot(results,targets,dest):
@@ -340,7 +426,7 @@ def regression(table):
     return exp/((l0+l1)/2),pct/100,exp,4*(1-pct/100),printed_chi,np.isclose(t1-t0,.0008)
 
 
-def fig10(d,dest):
+def fig10(d,dest,annotated=False):
     x,y,z,w,rounded,valid = regression(d['s2_table'])
     fig,axes = plt.subplots(1,2,figsize=(10.6,4.55),layout='constrained')
     fig.suptitle('Fig. 10    /    Regression from the 9 published rows of Table S2')
@@ -351,19 +437,31 @@ def fig10(d,dest):
         ax = axes[i]
         xx = np.linspace(1 if i else a.min(),a.max(),101)
         ax.plot(xx,np.polyval(fit,xx),color=BLACK,lw=1.5)
-        ax.scatter(a[valid],b[valid],s=32,color=BLUE,zorder=5)
-        ax.scatter(a[~valid],b[~valid],marker='D',s=60,facecolors='none',edgecolors=RED,zorder=6)
+        # Keep all nine rows in both fits. The time-column flag affects display only.
+        if annotated:
+            ax.scatter(a[valid],b[valid],s=32,color=BLUE,zorder=5)
+            ax.scatter(a[~valid],b[~valid],marker='D',s=55,facecolors='white',edgecolors=RED,
+                       linewidths=1.5,zorder=6)
+            for k in np.flatnonzero(~valid):
+                ax.annotate(f'Row {k+1}',xy=(a[k],b[k]),xytext=(54,-14 if i else 8),
+                            textcoords='offset points',color=RED,fontsize=10,
+                            arrowprops=dict(arrowstyle='-',color=RED,shrinkB=6))
+        else:
+            ax.scatter(a,b,s=32,color=BLUE,zorder=5)
         ax.set(xlabel=xlab,ylabel=ylab)
         ax.set_title('('+('ab'[i])+')    '+('Extrapolation' if i else 'Relative error')+rf'    $R^2={r2:.4f}$',loc='left')
         if i:
             intercept = np.polyval(fit,1)
             ax.axhline(intercept,color=RED,ls='-.',lw=1.2)
             ax.text(.97,.87,f'x = 1:  {intercept:.4f}',color=RED,ha='right',transform=ax.transAxes)
-            print('Fig10: all, rounded, consistent',intercept,np.polyval(np.polyfit(z,rounded,1),1),
-                  np.polyval(np.polyfit(z[valid],w[valid],1),1))
+            if not annotated:
+                print('Fig10: all, rounded, consistent',intercept,
+                      np.polyval(np.polyfit(z,rounded,1),1),
+                      np.polyval(np.polyfit(z[valid],w[valid],1),1))
         ax.grid(alpha=.15)
-    fig.supxlabel('Open diamond: inconsistent printed interval, retained in the nine-row fit',fontsize=10)
-    save(fig,dest,'Fig10')
+    if annotated:
+        fig.supxlabel('Open diamond: printed time interval differs from 0.0008. All 9 rows are fitted.',fontsize=10)
+    save(fig,dest,'Fig10'+('_annotated' if annotated else ''))
 
 
 def panel_tables(d, dest):
@@ -436,17 +534,22 @@ def main():
     for number in (2,4):
         fields(d,dest,number)
         fields(d,dest,number,True)
+    sensitivity(results,targets,dest,5,'E','paper')
     for mode in ('E','P'):
-        fig3(d,dest,mode)
-        for number in (5,7):
-            sensitivity(results,targets,dest,number,mode)
-        fig6(d,curves,dest,mode)
+        for overlay in (False,True):
+            fig3(d,dest,mode,overlay)
+            fig6(d,curves,dest,mode,overlay)
+        for view in ('simulation','overlay'):
+            sensitivity(results,targets,dest,5,mode,view)
+        fig5_by_parameter(results,targets,dest,mode)
+        sensitivity(results,targets,dest,7,mode)
     ring_plot(results,targets,dest)
     fig8(d,dest,'full')
     fig8(d,dest,'small')
     fig9(d,dest,'probe')
     fig9(d,dest,'small')
     fig10(d,dest)
+    fig10(d,dest,annotated=True)
     print('Output:',dest)
 
 
